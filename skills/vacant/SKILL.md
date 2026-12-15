@@ -1,6 +1,6 @@
 ---
 name: vacant
-description: Check whether domain names are registered, available, reserved, or invalid. Use when the user asks if a domain is taken or free, wants to find an unregistered name, brainstorms project or product names that need a domain, screens candidates across many TLDs, or filters a list of domains to only the available ones. Queries authoritative TLD nameservers directly — fast, accurate, and not rate-limited like WHOIS.
+description: Check whether domain names are registered, available, reserved, or invalid. Use when the user asks if a domain is taken or free, wants to find an unregistered name, brainstorms project or product names that need a domain, screens candidates across many TLDs, or filters a list of domains to only the available ones. Queries authoritative TLD nameservers directly instead of WHOIS, and confirms free names with the registry (RDAP) when asked to verify.
 ---
 
 # vacant
@@ -10,15 +10,15 @@ asking authoritative TLD nameservers directly (not WHOIS). It returns one of
 six statuses per domain: `registered`, `available`, `unconfirmed`, `reserved`,
 `invalid`, or `unknown`.
 
-Prefer it over WHOIS lookups, `dig`, or HTTP probes — it's faster, more
-accurate, and won't get rate-limited.
+Prefer it over WHOIS lookups, `dig`, or HTTP probes: it is faster, it knows the
+registry's rules, and it asks the registry itself with `--verify`.
 
 **Important:** by default a name with no DNS delegation reports `unconfirmed`,
 **not** `available`. A free name and a registered-but-held one (suspended,
 expired, pending-delete) look identical to DNS — both answer NXDOMAIN — so "no
-delegation" isn't proof a name is buyable. Pass `--verify` to confirm those
-names against the registry (RDAP); only then do you get a definitive
-`available`. See [Confirming availability](#confirming-availability).
+delegation" isn't proof that a name is free. Pass `--verify` to ask the registry
+(RDAP) about those names; only then can a name be `available`. Even `available`
+doesn't promise that a registrar will sell it. See [Confirming availability](#confirming-availability).
 
 ## Invocation
 
@@ -67,7 +67,7 @@ cat domains.txt | vacant
 # confirm undelegated names against the registry (RDAP) for a real verdict
 vacant --verify a.com b.com c.com
 
-# only show domains you can actually register (confirm, then filter)
+# only show names the registry has no record of (confirm, then filter)
 vacant --verify --available a.com b.com c.com
 
 # human-readable table instead of NDJSON
@@ -96,8 +96,8 @@ Status meanings:
 | Status | Meaning |
 |---|---|
 | `registered` | Someone owns it (the name is delegated, or RDAP confirmed it). |
-| `available` | Confirmed not registered — you could buy it. **Only ever appears with `--verify`.** |
-| `unconfirmed` | No DNS delegation: probably free, but unverified. Could also be a held/suspended/expiring domain. Re-run with `--verify` for a definitive answer. |
+| `available` | The registry has no record of the name (RDAP 404). Usually you can register it, but some names are held back or sold at a premium. **Only ever appears with `--verify`.** |
+| `unconfirmed` | No DNS delegation: probably free, but unverified. Could also be a held/suspended/expiring domain. Re-run with `--verify` to ask the registry. |
 | `reserved` | Registry rule forbids it (e.g. `.eu` two-letter labels). |
 | `invalid` | Malformed input or unknown TLD (`co.uk` as input, empty labels, etc.). |
 | `unknown` | Transport failure or ambiguous registry response. Retry, or check manually. |
@@ -113,7 +113,8 @@ definitively taken, so you can discard it and only dig deeper on the
 With `--verify`, vacant confirms each `unconfirmed` name against the registry's
 RDAP endpoint and resolves it to:
 
-- `available` — RDAP says it's not registered. Safe to claim.
+- `available` — the registry has no record of the name. It can still be reserved
+  or premium, so the registrar's checkout has the last word.
 - `registered` — RDAP found it (e.g. a domain on `clientHold` that DNS couldn't see).
 - `unconfirmed` — RDAP was inconclusive, or that TLD has no RDAP endpoint.
 
@@ -139,6 +140,10 @@ just describe the survivors as "not taken (unverified)", not "available".
 - `unconfirmed` is not `available`. An expired or suspended domain (e.g. one on
   `clientHold`) is dropped from DNS and looks exactly like a free name. Never
   tell a user an `unconfirmed` name is buyable — run `--verify` first.
+- `available` is not a promise. New TLDs, especially city and community ones such
+  as `.barcelona`, `.cat` and `.berlin`, keep reserved and premium lists that DNS,
+  WHOIS and RDAP don't show. `radio.barcelona` reads `available`, but registrars
+  refuse it. Tell the user to confirm at a registrar before they count on a name.
 - `available` requires `--verify`. Without it, the best a name gets is
   `unconfirmed`, so filtering with bare `--available` will return nothing useful
   unless you also pass `--verify`.
